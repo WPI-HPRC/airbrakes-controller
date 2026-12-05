@@ -54,7 +54,7 @@ from rocketpy.stochastic import (
 AIRBRAKE_CDA_M2 = [0.0]
 AIRBRAKE_REF_AREA = 1.0    # m^2, keep at 1.0 so Cd == CdA
 MACH_DEPLOY = 0.8          # fully deploy below this Mach (after burnout)
-ENG_FILE = "AeroTech_O5500X-PS.eng"
+ENG_FILE = "rocket_data/AeroTech_O5500X-PS.eng"
 # End of the thrust curve (last time in the .eng); brakes cannot deploy before this
 BURN_TIME = Motor.import_eng(ENG_FILE)[2][-1][0]
 N_SIMS = 50               # flights per CdA value
@@ -196,8 +196,8 @@ def build_montecarlo(cda, filename):
         radius=0.131 / 2,
         mass=19.262,
         inertia=(26.7, 26.7, 0.0919),
-        power_off_drag="power_off_drag.csv",
-        power_on_drag="power_on_drag.csv",
+        power_off_drag="rocket_data/power_off_drag.csv",
+        power_on_drag="rocket_data/power_on_drag.csv",
         center_of_mass_without_motor=2.06,
         coordinate_system_orientation="nose_to_tail",
     )

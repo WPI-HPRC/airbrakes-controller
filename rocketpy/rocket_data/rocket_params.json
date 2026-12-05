@@ -4,8 +4,8 @@
     "file": "2026-2027 30k.ork",
     "simulation": "O5500 in Monahans",
     "simulation_status": "uptodate",
-    "openrocket_commit": "5a89b82",
-    "converted": "2026-11-10T17:23:02",
+    "openrocket_commit": "93d3d81",
+    "converted": "2026-11-12T17:17:48",
     "units": "SI (m, kg, kg*m^2, s, N); positions from nose tip, nose_to_tail",
     "notes": [
       "inertia_without_motor_approx removes the motor as a solid cylinder; rocket inertia/CG without motor are estimates.",
@@ -14,32 +14,32 @@
     ]
   },
   "openrocket_results": {
-    "apogee_m": 8840.934,
-    "max_velocity_ms": 604.312,
-    "max_mach": 1.822,
-    "time_to_apogee_s": 38.457
+    "apogee_m": 8609.029,
+    "max_velocity_ms": 592.633,
+    "max_mach": 1.786,
+    "time_to_apogee_s": 38.007
   },
   "rocket": {
     "radius": 0.0655,
-    "length": 4.292599999999997,
-    "mass_with_motor_liftoff": 34.729,
-    "cg_with_motor_liftoff": 2.77,
+    "length": 4.279899999999997,
+    "mass_with_motor_liftoff": 35.308,
+    "cg_with_motor_liftoff": 2.775,
     "inertia_with_motor_liftoff": [
-      48.218,
-      48.218,
-      0.106
+      48.174,
+      48.174,
+      0.109
     ],
     "inertia_with_motor_burnout": [
-      39.328,
-      39.328,
-      0.095
+      39.432,
+      39.432,
+      0.098
     ],
-    "mass_without_motor": 17.945999999999998,
-    "center_of_mass_without_motor": 2.0982498105427423,
+    "mass_without_motor": 18.525,
+    "center_of_mass_without_motor": 2.1287752280701775,
     "inertia_without_motor_approx": [
-      28.27430150727117,
-      28.27430150727117,
-      0.0858520085
+      28.712376924068945,
+      28.712376924068945,
+      0.0888520085
     ]
   },
   "motor": {
@@ -52,7 +52,7 @@
     "dry_mass": 7.004,
     "propellant_mass": 9.779000000000002,
     "burn_time": 3.997,
-    "total_impulse": 21395.2529085
+    "total_impulse": 21395.7688755
   },
   "nose": {
     "name": "Nose Cone",
@@ -77,10 +77,10 @@
   ],
   "tail": {
     "name": "Tail Cone",
-    "length": 0.127,
+    "length": 0.1143,
     "position": 4.165599999999997,
     "top_radius": 0.065405,
-    "bottom_radius": 0.044449999999999996
+    "bottom_radius": 0.04699
   },
   "parachutes": [
     {

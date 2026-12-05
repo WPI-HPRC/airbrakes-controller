@@ -51,13 +51,13 @@ import weather as ws
 # Airbrake drag force is 0.5*rho*v^2*Cd*A, so only the product CdA (m^2) matters.
 # The reference area is fixed at 1 m^2 so the "Cd" handed to RocketPy equals CdA in m^2.
 # Afterwards: required area = CdA / Cd_of_your_panel_design (Cd at low Mach).
-AIRBRAKE_CDA_M2 = [0.0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.09]
+AIRBRAKE_CDA_M2 = [0.4]
 AIRBRAKE_REF_AREA = 1.0    # m^2, keep at 1.0 so Cd == CdA
 MACH_DEPLOY = 0.8          # fully deploy below this Mach (after burnout)
 ENG_FILE = "rocket_data/AeroTech_O5500X-PS.eng"
 # End of the thrust curve (last time in the .eng); brakes cannot deploy before this
 BURN_TIME = Motor.import_eng(ENG_FILE)[2][-1][0]
-N_SIMS = 5               # flights per CdA value
+N_SIMS = 10               # flights per CdA value
 PARALLEL = False
 N_WORKERS = 4
 OUT_DIR = "t4"
