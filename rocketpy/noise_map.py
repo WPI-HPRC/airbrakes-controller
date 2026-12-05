@@ -29,6 +29,7 @@ Outputs (OUT_DIR/noise_map):
   noise_nodes.csv        one row per populated grid node: counts, mean, covariance
   noise_fit.json         polynomial coefficients + normalisation + funnel curves
   noise_map.png          maps of sample density, mu_w and sigma_w over (v, z)
+  reduced_model.npz      tabulated nominal model f(x, u), read by control_table.py
 """
 
 import json
@@ -37,8 +38,8 @@ import os
 import numpy as np
 import pandas as pd
 
-import MC_sim_weather_only as sim
-# import MC_sim_wt2 as sim
+# import MC_sim_weather_only as sim
+import MC_sim_wt2 as sim
 from rocketpy import Environment, Flight
 
 # ----------------------------------------------------------------------------
@@ -91,6 +92,9 @@ class _ReducedModel:
         self.cd_off = np.array([float(rocket.power_off_drag(m)) for m in m_tab])
         self.cda = cda
         self.mach_deploy = mach_deploy
+        self.mach_pts = np.asarray(sim._MACH_PTS, float)
+        self.fact_pts = np.asarray(sim._FACT_PTS, float)
+        self.deploy_exp = float(sim.DEPLOY_EXPONENT)
 
         # flight-path angle vs altitude from the reference flight (coast phase, ascent)
         t = np.linspace(t_b, float(ref_flight.apogee_time), 600)
@@ -102,6 +106,25 @@ class _ReducedModel:
         self.z_burnout = float(z[0])
         self.v_burnout = float(vz[0])
 
+    _ARR = ("z_tab", "rho", "sos", "grav", "sin_z", "sin_tab", "m_tab", "cd_off",
+            "mach_pts", "fact_pts")
+    _SCAL = ("mass", "a_ref", "cda", "mach_deploy", "z_burnout", "v_burnout", "deploy_exp")
+
+    def save(self, path):
+        """Store the tabulated model so control_table.py can run without re-running RocketPy."""
+        np.savez(path, **{k: getattr(self, k) for k in self._ARR},
+                 **{k: np.float64(getattr(self, k)) for k in self._SCAL})
+
+    @classmethod
+    def from_npz(cls, path):
+        d = np.load(path)
+        obj = cls.__new__(cls)
+        for k in cls._ARR:
+            setattr(obj, k, d[k])
+        for k in cls._SCAL:
+            setattr(obj, k, float(d[k]))
+        return obj
+
     def accel(self, z, v, u):
         z = np.asarray(z, float)
         v = np.asarray(v, float)
@@ -112,8 +135,8 @@ class _ReducedModel:
         mach = (np.abs(v) / s) / sos
         cda = np.interp(mach, self.m_tab, self.cd_off) * self.a_ref
         level = np.clip(u, 0.0, 1.0)
-        cda = cda + self.cda * level**sim.DEPLOY_EXPONENT * np.interp(
-            mach, sim._MACH_PTS, sim._FACT_PTS)
+        cda = cda + self.cda * level**self.deploy_exp * np.interp(
+            mach, self.mach_pts, self.fact_pts)
         return -g - np.sign(v) * 0.5 * rho * v * v * cda / (self.mass * s)
 
     def mach(self, z, v):
@@ -388,9 +411,12 @@ def map_disturbance_noise(cda=None, n_flights=N_FLIGHTS, h_goal_agl=H_GOAL_AGL,
            "coefficients": {k: c.tolist() for k, c in coefs.items()}, "fit_quality": quality,
            "gamma_v": g_v[::8].tolist(), "gamma_min": g_zmin[::8].tolist(),
            "gamma_max": g_zmax[::8].tolist(), "n_flights": len(trajs),
-           "n_transitions": len(tdf), "n_nodes": len(nodes)}
+           "n_transitions": len(tdf), "n_nodes": len(nodes),
+           "grid": {"n_v": N_V, "n_xi": N_XI}, "mach_deploy": float(sim.MACH_DEPLOY),
+           "min_node_samples": MIN_NODE_SAMPLES}
     with open(os.path.join(out_dir, "noise_fit.json"), "w", encoding="utf-8") as f:
         json.dump(fit, f, indent=1)
+    model.save(os.path.join(out_dir, "reduced_model.npz"))
     if make_plot:
         _plot(os.path.join(out_dir, "noise_map.png"), nodes, g_v, g_zmin, g_zmax, v_cap,
               mu_w, sigma_w, in_support)

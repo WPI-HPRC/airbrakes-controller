@@ -1,6 +1,4 @@
 """
-Weather-only Monte Carlo sweep of airbrake drag area (CdA) with RocketPy.
-
 For each airbrake CdA in AIRBRAKE_CDA_M2 a full MonteCarlo run (N_SIMS flights) is
 performed. The ONLY thing that varies from flight to flight is the weather: every
 flight is flown through one complete, real radiosonde sounding (wind speed + direction,
@@ -45,6 +43,10 @@ from rocketpy.stochastic import (
 
 import weather as ws
 
+# Rocket and motor parameters are maintained in rocket_params.json.
+with open(os.path.join(os.path.dirname(__file__), "rocket_data\\rocket_params.json"), encoding="utf-8") as f:
+    PARAMS = json.load(f)
+
 # ----------------------------------------------------------------------------
 # User settings
 # ----------------------------------------------------------------------------
@@ -61,7 +63,7 @@ BURN_TIME = Motor.import_eng(ENG_FILE)[2][-1][0]
 N_SIMS = 10               # flights per CdA value
 PARALLEL = False
 N_WORKERS = 4
-OUT_DIR = "wt2"
+OUT_DIR = "wt2_updated"
 
 # ---- Airbrake drag vs Mach and deployment ----
 # Multiplier applied to the low-Mach CdA, as (Mach, factor) points, linearly
@@ -187,10 +189,11 @@ def build_montecarlo(cda, filename, profiles):
     # ---- Deterministic template ----
     # A .eng file must be loaded with load_from_eng_file (a bare path passed to
     # GenericMotor(thrust_source=...) is read as CSV and the header row becomes NaN).
+    motor_data = PARAMS["motor"]
     motor = GenericMotor.load_from_eng_file(
         ENG_FILE,
-        propellant_initial_mass=9.779,
-        dry_mass=7.004,
+        propellant_initial_mass=motor_data["propellant_mass"],
+        dry_mass=motor_data["dry_mass"],
         chamber_radius=0.045,
         chamber_height=1.10,
         chamber_position=0.70,
@@ -201,30 +204,43 @@ def build_montecarlo(cda, filename, profiles):
         coordinate_system_orientation="nozzle_to_combustion_chamber",
     )
 
+    rocket_data = PARAMS["rocket"]
+    nose_data = PARAMS["nose"]
+    fin_data = PARAMS["fins"][0]
+    tail_data = PARAMS["tail"]
+    parachute_data = PARAMS["parachutes"]
+
     rocket = Rocket(
-        radius=0.131 / 2,
-        mass=19.262,
-        inertia=(26.7, 26.7, 0.0919),
+        radius=rocket_data["radius"],
+        mass=rocket_data["mass_without_motor"],
+        inertia=tuple(rocket_data["inertia_without_motor_approx"]),
         power_off_drag="rocket_data/power_off_drag.csv",
         power_on_drag="rocket_data/power_on_drag.csv",
-        center_of_mass_without_motor=2.06,
+        center_of_mass_without_motor=rocket_data["center_of_mass_without_motor"],
         coordinate_system_orientation="nose_to_tail",
     )
-    rocket.add_motor(motor, position=4.1)
-    nose = rocket.add_nose(length=0.432, kind="Ogive", position=0)
+    rocket.add_motor(motor, position=motor_data["position_nozzle"])
+    nose = rocket.add_nose(
+        length=nose_data["length"], kind=nose_data["kind"].capitalize(),
+        position=nose_data["position"], base_radius=nose_data["base_radius"],
+    )
     fins = rocket.add_trapezoidal_fins(
-        n=3, root_chord=0.457, tip_chord=0.0762, span=0.165, position=3.5, cant_angle=0
+        n=fin_data["n"], root_chord=fin_data["root_chord"],
+        tip_chord=fin_data["tip_chord"], span=fin_data["span"],
+        position=fin_data["position"], cant_angle=fin_data["cant_angle_deg"],
+        sweep_length=fin_data["sweep_length"],
     )
     tail = rocket.add_tail(
-        top_radius=0.131 / 2, bottom_radius=0.0889 / 2, length=0.131, position=4.0
+        top_radius=tail_data["top_radius"], bottom_radius=tail_data["bottom_radius"],
+        length=tail_data["length"], position=tail_data["position"],
     )
-    main = rocket.add_parachute(
-        "Main", cd_s=10.0, trigger=800, sampling_rate=105, lag=1.5, noise=(0, 8.3, 0.5)
-    )
-    drogue = rocket.add_parachute(
-        "Drogue", cd_s=1.0, trigger="apogee", sampling_rate=105, lag=1.5,
-        noise=(0, 8.3, 0.5),
-    )
+    parachutes = [
+        rocket.add_parachute(
+            chute["name"], cd_s=chute["cd_s"], trigger=chute["trigger"],
+            sampling_rate=105, lag=chute["deploy_delay_s"], noise=(0, 8.3, 0.5),
+        )
+        for chute in parachute_data
+    ]
 
     # RocketPy calls this with (deployment_level, free-stream Mach). Level 0 is always
     # treated as zero drag. Reference area is 1 m^2, so the returned value is the drag
@@ -256,35 +272,35 @@ def build_montecarlo(cda, filename, profiles):
         motor,
         total_impulse=n2(motor.total_impulse),
         burn_out_time=n2(motor.burn_out_time),
-        propellant_initial_mass=n2(9.779),
-        dry_mass=n2(7.004),
+        propellant_initial_mass=n2(motor.propellant_initial_mass),
+        dry_mass=n2(motor.dry_mass),
         dry_inertia_11=n2(1.16), dry_inertia_22=n2(1.16), dry_inertia_33=n2(0.0155),
-        chamber_radius=n2(0.045), chamber_height=n2(1.10), chamber_position=n2(0.70),
-        nozzle_radius=n2(0.035),
-        center_of_dry_mass_position=n2(0.65),
+        chamber_radius=n2(motor.chamber_radius), chamber_height=n2(motor.chamber_height), chamber_position=n2(motor.chamber_position),
+        nozzle_radius=n2(motor.nozzle_radius),
+        center_of_dry_mass_position=n2(motor.center_of_dry_mass_position),
     )
     s_rocket = StochasticRocket(
         rocket=rocket,
-        radius=n2(0.131 / 2), mass=n2(19.262),
-        inertia_11=n2(26.7), inertia_22=n2(26.7), inertia_33=n2(0.0919),
+        radius=n2(rocket.radius), mass=n2(rocket.mass),
+        inertia_11=n2(1.16), inertia_22=n2(1.16), inertia_33=n2(0.0155),
         power_off_drag_factor=(1, PCT, "normal"), power_on_drag_factor=(1, PCT, "normal"),
-        center_of_mass_without_motor=n2(2.06),
+        center_of_mass_without_motor=n2(rocket.center_of_mass_without_motor),
     )
-    s_rocket.add_motor(s_motor, position=n2(4.1))
-    s_rocket.add_nose(StochasticNoseCone(nose, length=n2(0.432)), position=n2(0.0))
+    s_rocket.add_motor(s_motor, position=n2(motor_data["position_nozzle"]))
+    s_rocket.add_nose(StochasticNoseCone(nose, length=n2(nose.length)), position=n2(nose_data["position"]))
     s_rocket.add_trapezoidal_fins(
         StochasticTrapezoidalFins(
-            fins, root_chord=n2(0.457), tip_chord=n2(0.0762), span=n2(0.165)
+            fins, root_chord=n2(fins.root_chord), tip_chord=n2(fins.tip_chord), span=n2(fins.span)
         ),
-        position=n2(3.5),
+        position=n2(fin_data["position"]),
     )
     s_rocket.add_tail(
-        StochasticTail(tail, top_radius=n2(0.131 / 2), bottom_radius=n2(0.0889 / 2),
-                        length=n2(0.131)),
-        position=n2(4.0),
+        StochasticTail(tail, top_radius=n2(tail.top_radius), bottom_radius=n2(tail.bottom_radius),
+                        length=n2(tail.length)),
+        position=n2(tail_data["position"]),
     )
-    s_rocket.add_parachute(StochasticParachute(main, cd_s=n2(10.0), lag=n2(1.5)))
-    s_rocket.add_parachute(StochasticParachute(drogue, cd_s=n2(1.0), lag=n2(1.5)))
+    for parachute in parachutes:
+        s_rocket.add_parachute(StochasticParachute(parachute))
     # the swept airbrake CdA itself also carries the same 2 % (manufacturing) scatter
     s_rocket.add_air_brakes(
         StochasticAirBrakes(air_brakes, drag_coefficient_curve_factor=(1, PCT, "normal")),

@@ -5,7 +5,7 @@
     "simulation": "O5500 in Monahans",
     "simulation_status": "uptodate",
     "openrocket_commit": "93d3d81",
-    "converted": "2026-11-12T17:17:48",
+    "converted": "2026-12-04T22:25:38",
     "units": "SI (m, kg, kg*m^2, s, N); positions from nose tip, nose_to_tail",
     "notes": [
       "inertia_without_motor_approx removes the motor as a solid cylinder; rocket inertia/CG without motor are estimates.",

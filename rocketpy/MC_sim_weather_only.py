@@ -30,7 +30,7 @@ from math import sqrt
 import numpy as np
 import pandas as pd
 
-from rocketpy import GenericMotor, Environment, Motor, MonteCarlo, Rocket, Flight
+from rocketpy import GenericMotor, Environment, MonteCarlo, Rocket, Flight
 from rocketpy.stochastic import (
     StochasticAirBrakes,
     StochasticEnvironment,
@@ -45,6 +45,10 @@ from rocketpy.stochastic import (
 
 import weather as ws
 
+# Rocket and motor parameters are maintained in rocket_params.json.
+with open(os.path.join(os.path.dirname(__file__), "rocket_data\\rocket_params.json"), encoding="utf-8") as f:
+    PARAMS = json.load(f)
+
 # ----------------------------------------------------------------------------
 # User settings
 # ----------------------------------------------------------------------------
@@ -56,7 +60,7 @@ AIRBRAKE_REF_AREA = 1.0    # m^2, keep at 1.0 so Cd == CdA
 MACH_DEPLOY = 0.8          # fully deploy below this Mach (after burnout)
 ENG_FILE = "rocket_data/AeroTech_O5500X-PS.eng"
 # End of the thrust curve (last time in the .eng); brakes cannot deploy before this
-BURN_TIME = Motor.import_eng(ENG_FILE)[2][-1][0]
+BURN_TIME = PARAMS["motor"]["burn_time"]
 N_SIMS = 10               # flights per CdA value
 PARALLEL = False
 N_WORKERS = 4
@@ -183,10 +187,11 @@ def build_montecarlo(cda, filename, profiles):
     # ---- Deterministic template ----
     # A .eng file must be loaded with load_from_eng_file (a bare path passed to
     # GenericMotor(thrust_source=...) is read as CSV and the header row becomes NaN).
+    motor_data = PARAMS["motor"]
     motor = GenericMotor.load_from_eng_file(
         ENG_FILE,
-        propellant_initial_mass=9.779,
-        dry_mass=7.004,
+        propellant_initial_mass=motor_data["propellant_mass"],
+        dry_mass=motor_data["dry_mass"],
         chamber_radius=0.045,
         chamber_height=1.10,
         chamber_position=0.70,
@@ -197,30 +202,43 @@ def build_montecarlo(cda, filename, profiles):
         coordinate_system_orientation="nozzle_to_combustion_chamber",
     )
 
+    rocket_data = PARAMS["rocket"]
+    nose_data = PARAMS["nose"]
+    fin_data = PARAMS["fins"][0]
+    tail_data = PARAMS["tail"]
+    parachute_data = PARAMS["parachutes"]
+
     rocket = Rocket(
-        radius=0.131 / 2,
-        mass=19.262,
-        inertia=(26.7, 26.7, 0.0919),
+        radius=rocket_data["radius"],
+        mass=rocket_data["mass_without_motor"],
+        inertia=tuple(rocket_data["inertia_without_motor_approx"]),
         power_off_drag="rocket_data/power_off_drag.csv",
         power_on_drag="rocket_data/power_on_drag.csv",
-        center_of_mass_without_motor=2.06,
+        center_of_mass_without_motor=rocket_data["center_of_mass_without_motor"],
         coordinate_system_orientation="nose_to_tail",
     )
-    rocket.add_motor(motor, position=4.1)
-    nose = rocket.add_nose(length=0.432, kind="Ogive", position=0)
+    rocket.add_motor(motor, position=motor_data["position_nozzle"])
+    nose = rocket.add_nose(
+        length=nose_data["length"], kind=nose_data["kind"].capitalize(),
+        position=nose_data["position"], base_radius=nose_data["base_radius"],
+    )
     fins = rocket.add_trapezoidal_fins(
-        n=3, root_chord=0.457, tip_chord=0.0762, span=0.165, position=3.5, cant_angle=0
+        n=fin_data["n"], root_chord=fin_data["root_chord"],
+        tip_chord=fin_data["tip_chord"], span=fin_data["span"],
+        position=fin_data["position"], cant_angle=fin_data["cant_angle_deg"],
+        sweep_length=fin_data["sweep_length"],
     )
     tail = rocket.add_tail(
-        top_radius=0.131 / 2, bottom_radius=0.0889 / 2, length=0.131, position=4.0
+        top_radius=tail_data["top_radius"], bottom_radius=tail_data["bottom_radius"],
+        length=tail_data["length"], position=tail_data["position"],
     )
-    main = rocket.add_parachute(
-        "Main", cd_s=10.0, trigger=800, sampling_rate=105, lag=1.5, noise=(0, 8.3, 0.5)
-    )
-    drogue = rocket.add_parachute(
-        "Drogue", cd_s=1.0, trigger="apogee", sampling_rate=105, lag=1.5,
-        noise=(0, 8.3, 0.5),
-    )
+    parachutes = [
+        rocket.add_parachute(
+            chute["name"], cd_s=chute["cd_s"], trigger=chute["trigger"],
+            sampling_rate=105, lag=chute["deploy_delay_s"], noise=(0, 8.3, 0.5),
+        )
+        for chute in parachute_data
+    ]
 
     # RocketPy calls this with (deployment_level, free-stream Mach). Level 0 is always
     # treated as zero drag. Reference area is 1 m^2, so the returned value is the drag
@@ -253,12 +271,12 @@ def build_montecarlo(cda, filename, profiles):
     )
     s_motor = StochasticGenericMotor(motor)
     s_rocket = StochasticRocket(rocket=rocket)
-    s_rocket.add_motor(s_motor, position=(4.1, 0.0))
-    s_rocket.add_nose(StochasticNoseCone(nose), position=(0.0, 0.0))
-    s_rocket.add_trapezoidal_fins(StochasticTrapezoidalFins(fins), position=(3.5, 0.0))
-    s_rocket.add_tail(StochasticTail(tail), position=(4.0, 0.0))
-    s_rocket.add_parachute(StochasticParachute(main))
-    s_rocket.add_parachute(StochasticParachute(drogue))
+    s_rocket.add_motor(s_motor, position=(motor_data["position_nozzle"], 0.0))
+    s_rocket.add_nose(StochasticNoseCone(nose), position=(nose_data["position"], 0.0))
+    s_rocket.add_trapezoidal_fins(StochasticTrapezoidalFins(fins), position=(fin_data["position"], 0.0))
+    s_rocket.add_tail(StochasticTail(tail), position=(tail_data["position"], 0.0))
+    for parachute in parachutes:
+        s_rocket.add_parachute(StochasticParachute(parachute))
     s_rocket.add_air_brakes(StochasticAirBrakes(air_brakes), controller)
 
     # Only apogee is needed, so stop each flight there (much faster)
